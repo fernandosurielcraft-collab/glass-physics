@@ -15,7 +15,7 @@ public final class Estrutura {
      * apoio: custo do apoio direto (0 embaixo, 1 do lado, 2 em cima, SEM_APOIO se nenhum).
      * pesoExtra: blocos soltos apoiados em cima deste vidro.
      */
-    public record Celula(int vao, int carga, int apoio, boolean apoioLateral, int pesoExtra) {}
+    public record Celula(int vao, int carga, int apoio, boolean apoioLateral, int pesoExtra, boolean painel) {}
 
     /** custo: quanto maior, mais perto do limite. esmagado: peso demais em cima. */
     public record Resultado(Map<Pos, Integer> custo, Set<Pos> semApoio, Set<Pos> esmagado) {}
@@ -43,8 +43,10 @@ public final class Estrutura {
                 Pos viz = no.pos().somar(d[0], d[1], d[2]);
                 Celula c = celulas.get(viz);
                 if (c == null) continue;
-                // empilhado em cima: de graça; de lado (balanço): 1; pendurado: 2
-                int novo = no.custo() + (d[1] == 1 ? 0 : d[1] == -1 ? 2 : 1);
+                // de lado (balanço): 1; pendurado: 2; empilhado: de graça só entre blocos,
+                // porque uma lâmina fina de painel flamba e tomba
+                boolean fino = c.painel() || celulas.get(no.pos()).painel();
+                int novo = no.custo() + (d[1] == 1 ? (fino ? 1 : 0) : d[1] == -1 ? 2 : 1);
                 if (novo <= c.vao() && novo < custo.getOrDefault(viz, SEM_APOIO)) {
                     custo.put(viz, novo);
                     fila.add(new No(viz, novo));

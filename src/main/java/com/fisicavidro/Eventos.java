@@ -213,16 +213,19 @@ public final class Eventos {
 
     @SubscribeEvent
     public void projetil(ProjectileImpactEvent e) {
-        if (!(e.getProjectile().level() instanceof ServerLevel level)) return;
+        Level level = e.getProjectile().level(); // roda no servidor e no cliente
         if (!Config.ATIVO.get() || !Config.PROJETEIS.get()) return;
         if (!(e.getRayTraceResult() instanceof BlockHitResult hit)) return;
         BlockPos p = hit.getBlockPos();
         BlockState s = level.getBlockState(p);
         if (!Vidro.ehVidro(s)) return;
         Vec3 v = e.getProjectile().getDeltaMovement();
-        if (v.lengthSqr() > 0.8) { // bola de neve fraca não quebra
-            impacto(level, p, v.length() * 1.6);
-            level.destroyBlock(p, false);
+        if (v.lengthSqr() <= 0.8) return; // bola de neve fraca não quebra
+        // o projétil atravessa em vez de "grudar" num bloco que acabou de sumir
+        e.setCanceled(true);
+        if (level instanceof ServerLevel servidor) {
+            impacto(servidor, p, v.length() * 1.6);
+            servidor.destroyBlock(p, false);
         }
     }
 

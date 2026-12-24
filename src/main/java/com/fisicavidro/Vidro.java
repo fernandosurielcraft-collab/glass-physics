@@ -86,7 +86,7 @@ public final class Vidro {
                 vao = Config.VAO_BLOCO.get();
                 carga = Config.CARGA_BLOCO.get();
             }
-            celulas.put(pos(p), new Estrutura.Celula(vao, carga, apoio, lateral, pesoEmCima(level, p)));
+            celulas.put(pos(p), new Estrutura.Celula(vao, carga, apoio, lateral, pesoEmCima(level, p), estado.is(PAINEIS)));
         }
         return celulas;
     }
