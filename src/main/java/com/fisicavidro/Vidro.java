@@ -26,6 +26,12 @@ public final class Vidro {
         return s.is(VIDRO) || s.is(PAINEIS) || s.is(REFORCADO);
     }
 
+    /** Painel fino trinca mais longe; vidro reforçado segura o impacto. */
+    static double fragilidade(BlockState s) {
+        if (s.is(REFORCADO)) return 0.5;
+        return s.is(PAINEIS) ? 1.4 : 1.0;
+    }
+
     static Estrutura.Pos pos(BlockPos p) { return new Estrutura.Pos(p.getX(), p.getY(), p.getZ()); }
 
     static BlockPos blockPos(Estrutura.Pos p) { return new BlockPos(p.x(), p.y(), p.z()); }

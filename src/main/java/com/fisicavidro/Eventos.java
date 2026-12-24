@@ -1,5 +1,11 @@
 package com.fisicavidro;
 
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.TieredItem;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -33,6 +39,7 @@ public final class Eventos {
         final Map<BlockPos, Long> quebrando = new LinkedHashMap<>();
         final Map<BlockPos, int[]> tensao = new HashMap<>(); // {nível, último tick}
         final List<Caco> caindo = new ArrayList<>();
+        final Map<BlockPos, Long> estilhacos = new LinkedHashMap<>();
     }
 
     private record Caco(FallingBlockEntity entidade, BlockState estado) {}
@@ -73,6 +80,7 @@ public final class Eventos {
         Mundo m = mundos.get(level);
         if (m == null) return;
         long agora = level.getGameTime();
+        estilhacar(level, m, agora);
         calcular(level, m, agora);
         quebrarAgendados(level, m, agora);
         acompanharQuedas(level, m);
@@ -165,6 +173,7 @@ public final class Eventos {
         if (e.getDistance() < Config.QUEDA_QUEBRA.get()) return;
         BlockPos p = BlockPos.containing(ent.getX(), ent.getY() - 0.2, ent.getZ());
         if (Vidro.ehVidro(level.getBlockState(p))) {
+            impacto(level, p, e.getDistance() * 0.6 + ent.getBbWidth());
             level.destroyBlock(p, false);
             e.setDamageMultiplier(e.getDamageMultiplier() * 0.5F); // o vidro amorteceu um pouco
         }
@@ -195,6 +204,7 @@ public final class Eventos {
         if (t[0] >= 5) {
             m.tensao.remove(p);
             level.destroyBlockProgress(idRachadura(p), p, -1);
+            impacto(level, p, 2.0);
             level.destroyBlock(p, false);
         } else {
             level.destroyBlockProgress(idRachadura(p), p, t[0] * 2);
@@ -210,7 +220,10 @@ public final class Eventos {
         BlockState s = level.getBlockState(p);
         if (!Vidro.ehVidro(s)) return;
         Vec3 v = e.getProjectile().getDeltaMovement();
-        if (v.lengthSqr() > 0.8) level.destroyBlock(p, false); // bola de neve fraca não quebra
+        if (v.lengthSqr() > 0.8) { // bola de neve fraca não quebra
+            impacto(level, p, v.length() * 1.6);
+            level.destroyBlock(p, false);
+        }
     }
 
     /** Onda de choque: estoura vidro além do raio de destruição, com chance menor ao longe. */
@@ -231,5 +244,69 @@ public final class Eventos {
             if (dist <= raio && level.random.nextDouble() < 1.0 - dist / (raio + 1)) estourar.add(p.immutable());
         }
         estourar.forEach(p -> level.destroyBlock(p, false));
+    }
+
+    /** Golpe do jogador. Agachado ou com Toque Suave tira só um bloco. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void golpe(BlockEvent.BreakEvent e) {
+        if (!(e.getLevel() instanceof ServerLevel level) || !Config.ATIVO.get()) return;
+        if (!Vidro.ehVidro(e.getState())) return;
+        Player jogador = e.getPlayer();
+        ItemStack item = jogador.getMainHandItem();
+        if (jogador.isShiftKeyDown() || item.getEnchantmentLevel(Enchantments.SILK_TOUCH) > 0) return;
+
+        double forca = 1.5; // mão vazia ou item leve
+        if (item.getItem() instanceof PickaxeItem || item.getItem() instanceof AxeItem) forca = 3.5;
+        else if (item.getItem() instanceof TieredItem) forca = 2.5;
+        if (jogador.isSprinting()) forca += 1.5;
+        if (jogador.fallDistance > 0) forca += 1.0; // golpe vindo de um pulo
+        impacto(level, e.getPos(), forca);
+    }
+
+    /**
+     * Espalha rachaduras pelo vidro ligado ao ponto atingido. Perto do ponto tudo quebra,
+     * longe a chance diminui (borda irregular). A moldura não deixa passar.
+     */
+    private void impacto(ServerLevel level, BlockPos origem, double forca) {
+        if (!Config.ESTILHACAR.get()) return;
+        BlockState atingido = level.getBlockState(origem);
+        if (!Vidro.ehVidro(atingido)) return;
+        double alcance = Math.min(12.0, forca * Vidro.fragilidade(atingido) * Config.FORCA_IMPACTO.get());
+        if (alcance < 1) return;
+
+        Mundo m = mundo(level);
+        long agora = level.getGameTime();
+        ArrayDeque<BlockPos> fila = new ArrayDeque<>();
+        Set<BlockPos> vistos = new HashSet<>();
+        fila.add(origem.immutable());
+        vistos.add(origem.immutable());
+        while (!fila.isEmpty()) {
+            BlockPos atual = fila.poll();
+            for (Direction d : Direction.values()) {
+                BlockPos v = atual.relative(d);
+                if (!vistos.add(v) || !level.isLoaded(v) || !Vidro.ehVidro(level.getBlockState(v))) continue;
+                double dist = Math.sqrt(v.distSqr(origem));
+                double chance = 1.25 - dist / alcance; // vizinhos quase sempre quebram
+                if (dist <= alcance && level.random.nextDouble() < chance) {
+                    // a rachadura corre para fora, um instante depois a cada bloco
+                    m.estilhacos.putIfAbsent(v, agora + 1 + (long) dist);
+                    fila.add(v); // só continua a partir do que quebrou
+                } else {
+                    level.destroyBlockProgress(idRachadura(v), v, 4); // trincou mas ficou
+                    m.tensao.put(v, new int[] {1, (int) agora + 80});
+                }
+            }
+        }
+    }
+
+    private void estilhacar(ServerLevel level, Mundo m, long agora) {
+        if (m.estilhacos.isEmpty()) return;
+        List<BlockPos> vencidos = new ArrayList<>();
+        m.estilhacos.forEach((p, t) -> { if (t <= agora) vencidos.add(p); });
+        for (BlockPos p : vencidos) {
+            m.estilhacos.remove(p);
+            level.destroyBlockProgress(idRachadura(p), p, -1);
+            if (level.isLoaded(p) && Vidro.ehVidro(level.getBlockState(p))) level.destroyBlock(p, false);
+        }
     }
 }

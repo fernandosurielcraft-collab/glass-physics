@@ -7,6 +7,8 @@ Só vidro e painéis de vidro são afetados.
 - Vão máximo: painel 3, bloco 4, vidro escurecido 6.
 - Peso máximo (em vidros empilhados): painel 8, bloco 16, escurecido 32. Pilar solto em cima pesa 3 por bloco.
 - Sem apoio: racha, cai e estilhaça, machucando quem estiver embaixo.
+- Impacto se espalha pelo vidro conectado conforme a força: mão, ferramenta, corrida, flecha, queda.
+  A moldura segura as rachaduras. Agachado ou com Toque Suave quebra só um bloco.
 - Queda de 4+ blocos, projéteis rápidos e explosões quebram.
 - Ficar em cima de vidro no limite do vão racha até quebrar (agachado não).
 - Construções que já existem só são calculadas quando algo muda encostado nelas.
