@@ -51,6 +51,7 @@ public final class Vidro {
             vistos.add(p);
             int apoio = Estrutura.SEM_APOIO;
             boolean lateral = false;
+            int faces = 0; // lados presos direto na moldura
 
             for (Direction d : Direction.values()) {
                 BlockPos v = p.relative(d);
@@ -58,6 +59,7 @@ public final class Vidro {
                 // chunk não carregado ou estrutura grande demais: considera apoiado
                 if (!level.isOutsideBuildHeight(v) && !level.isLoaded(v)) {
                     apoio = Math.min(apoio, custo);
+                    faces |= 1 << indice(d);
                     continue;
                 }
                 BlockState vs = level.getBlockState(v);
@@ -68,9 +70,11 @@ public final class Vidro {
                         fila.add(v);
                     } else {
                         apoio = Math.min(apoio, custo);
+                        faces |= 1 << indice(d);
                     }
                 } else if (apoia(level, v, vs, d.getOpposite())) {
                     apoio = Math.min(apoio, custo);
+                    faces |= 1 << indice(d);
                     if (d.getAxis().isHorizontal()) lateral = true;
                 }
             }
@@ -86,9 +90,21 @@ public final class Vidro {
                 vao = Config.VAO_BLOCO.get();
                 carga = Config.CARGA_BLOCO.get();
             }
-            celulas.put(pos(p), new Estrutura.Celula(vao, carga, apoio, lateral, pesoEmCima(level, p), estado.is(PAINEIS)));
+            celulas.put(pos(p), new Estrutura.Celula(vao, carga, apoio, lateral, pesoEmCima(level, p), estado.is(PAINEIS), faces));
         }
         return celulas;
+    }
+
+    /** Mesma ordem de direções usada em Estrutura. */
+    private static int indice(Direction d) {
+        return switch (d) {
+            case UP -> 0;
+            case DOWN -> 1;
+            case EAST -> 2;
+            case WEST -> 3;
+            case SOUTH -> 4;
+            case NORTH -> 5;
+        };
     }
 
     private static boolean apoia(ServerLevel level, BlockPos p, BlockState s, Direction face) {

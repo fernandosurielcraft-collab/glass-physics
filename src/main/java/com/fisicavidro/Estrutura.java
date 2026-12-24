@@ -15,7 +15,7 @@ public final class Estrutura {
      * apoio: custo do apoio direto (0 embaixo, 1 do lado, 2 em cima, SEM_APOIO se nenhum).
      * pesoExtra: blocos soltos apoiados em cima deste vidro.
      */
-    public record Celula(int vao, int carga, int apoio, boolean apoioLateral, int pesoExtra, boolean painel) {}
+    public record Celula(int vao, int carga, int apoio, boolean apoioLateral, int pesoExtra, boolean painel, int faces) {}
 
     /** custo: quanto maior, mais perto do limite. esmagado: peso demais em cima. */
     public record Resultado(Map<Pos, Integer> custo, Set<Pos> semApoio, Set<Pos> esmagado) {}
@@ -26,10 +26,31 @@ public final class Estrutura {
         {0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}
     };
 
+    /** Segue o vidro em linha reta nos dois sentidos e vê se as duas pontas têm apoio. */
+    private static boolean presoDosDoisLados(Map<Pos, Celula> celulas, Pos inicio, int eixo) {
+        for (int sentido = eixo; sentido <= eixo + 1; sentido++) {
+            int[] d = DIRECOES[sentido];
+            Pos p = inicio;
+            Pos proximo;
+            while (celulas.containsKey(proximo = p.somar(d[0], d[1], d[2]))) p = proximo;
+            if ((celulas.get(p).faces() & (1 << sentido)) == 0) return false;
+        }
+        return true;
+    }
+
     public static Resultado resolver(Map<Pos, Celula> celulas) {
         Map<Pos, Integer> custo = new HashMap<>();
         PriorityQueue<No> fila = new PriorityQueue<>(Comparator.comparingInt(No::custo));
+        // preso nas duas pontas (entre duas paredes, ou chão e teto): aguenta qualquer tamanho
+        Set<Pos> emoldurado = new HashSet<>();
         celulas.forEach((p, c) -> {
+            if (presoDosDoisLados(celulas, p, 0) || presoDosDoisLados(celulas, p, 2)
+                    || presoDosDoisLados(celulas, p, 4)) {
+                emoldurado.add(p);
+                custo.put(p, 1);
+                fila.add(new No(p, 1));
+                return;
+            }
             if (c.apoio() <= c.vao()) {
                 custo.put(p, c.apoio());
                 fila.add(new No(p, c.apoio()));
@@ -61,6 +82,7 @@ public final class Estrutura {
                 semApoio.add(p);
                 return;
             }
+            if (emoldurado.contains(p)) return; // a moldura carrega o peso
             int peso = c.pesoExtra();
             Pos acima = p.somar(0, 1, 0);
             Celula a;

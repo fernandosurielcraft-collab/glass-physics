@@ -1,5 +1,9 @@
 package com.fisicavidro;
 
+import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.TieredItem;
@@ -134,11 +138,12 @@ public final class Eventos {
             BlockState estado = level.getBlockState(p);
             BlockState abaixo = level.getBlockState(p.below());
             if (abaixo.isAir() || !abaixo.getFluidState().isEmpty()) derrubar(level, m, p, estado);
-            else level.destroyBlock(p, false);
+            else quebrar(level, p);
         }
     }
 
     private void derrubar(ServerLevel level, Mundo m, BlockPos p, BlockState estado) {
+        soltarFlechas(level, p);
         FallingBlockEntity f = FallingBlockEntity.fall(level, p, estado);
         f.disableDrop(); // vidro que cai nunca volta a ser bloco: estilhaça
         m.caindo.add(new Caco(f, estado));
@@ -174,7 +179,7 @@ public final class Eventos {
         BlockPos p = BlockPos.containing(ent.getX(), ent.getY() - 0.2, ent.getZ());
         if (Vidro.ehVidro(level.getBlockState(p))) {
             impacto(level, p, e.getDistance() * 0.6 + ent.getBbWidth());
-            level.destroyBlock(p, false);
+            quebrar(level, p);
             e.setDamageMultiplier(e.getDamageMultiplier() * 0.5F); // o vidro amorteceu um pouco
         }
     }
@@ -205,7 +210,7 @@ public final class Eventos {
             m.tensao.remove(p);
             level.destroyBlockProgress(idRachadura(p), p, -1);
             impacto(level, p, 2.0);
-            level.destroyBlock(p, false);
+            quebrar(level, p);
         } else {
             level.destroyBlockProgress(idRachadura(p), p, t[0] * 2);
         }
@@ -224,8 +229,8 @@ public final class Eventos {
         // o projétil atravessa em vez de "grudar" num bloco que acabou de sumir
         e.setCanceled(true);
         if (level instanceof ServerLevel servidor) {
-            impacto(servidor, p, v.length() * 1.6);
-            servidor.destroyBlock(p, false);
+            impacto(servidor, p, v.length() * 0.8);
+            quebrar(servidor, p);
         }
     }
 
@@ -246,7 +251,7 @@ public final class Eventos {
             double dist = Math.sqrt(p.distToCenterSqr(centro));
             if (dist <= raio && level.random.nextDouble() < 1.0 - dist / (raio + 1)) estourar.add(p.immutable());
         }
-        estourar.forEach(p -> level.destroyBlock(p, false));
+        estourar.forEach(p -> quebrar(level, p));
     }
 
     /** Golpe do jogador. Agachado ou com Toque Suave tira só um bloco. */
@@ -289,8 +294,9 @@ public final class Eventos {
                 BlockPos v = atual.relative(d);
                 if (!vistos.add(v) || !level.isLoaded(v) || !Vidro.ehVidro(level.getBlockState(v))) continue;
                 double dist = Math.sqrt(v.distSqr(origem));
-                double chance = 1.25 - dist / alcance; // vizinhos quase sempre quebram
-                if (dist <= alcance && level.random.nextDouble() < chance) {
+                // miolo sempre quebra (em cima, embaixo e dos lados); em volta, só alguns cacos
+                double chance = (1.0 - dist / alcance) * 0.6;
+                if (dist <= Math.max(1.0, alcance * 0.3) || (dist <= alcance && level.random.nextDouble() < chance)) {
                     // a rachadura corre para fora, um instante depois a cada bloco
                     m.estilhacos.putIfAbsent(v, agora + 1 + (long) dist);
                     fila.add(v); // só continua a partir do que quebrou
@@ -309,7 +315,24 @@ public final class Eventos {
         for (BlockPos p : vencidos) {
             m.estilhacos.remove(p);
             level.destroyBlockProgress(idRachadura(p), p, -1);
-            if (level.isLoaded(p) && Vidro.ehVidro(level.getBlockState(p))) level.destroyBlock(p, false);
+            if (level.isLoaded(p) && Vidro.ehVidro(level.getBlockState(p))) quebrar(level, p);
+        }
+    }
+
+    private static void quebrar(ServerLevel level, BlockPos p) {
+        soltarFlechas(level, p);
+        level.destroyBlock(p, false);
+    }
+
+    /** Flecha parada no vidro que vai sumir fica bugada no ar: troca por um item que cai. */
+    private static void soltarFlechas(ServerLevel level, BlockPos p) {
+        for (AbstractArrow flecha : level.getEntitiesOfClass(AbstractArrow.class, new AABB(p).inflate(0.3))) {
+            if (flecha instanceof ThrownTrident || flecha.getDeltaMovement().lengthSqr() > 0.01) continue;
+            if (flecha.pickup == AbstractArrow.Pickup.ALLOWED) {
+                level.addFreshEntity(new ItemEntity(level, flecha.getX(), flecha.getY(), flecha.getZ(),
+                        new ItemStack(Items.ARROW)));
+            }
+            flecha.discard();
         }
     }
 }

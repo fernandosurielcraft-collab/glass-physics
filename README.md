@@ -4,7 +4,8 @@ Só vidro e painéis de vidro são afetados.
 
 ## Regras
 - Vidro precisa estar ligado a um apoio. Bloco apoiado embaixo não gasta vão (painel empilhado gasta 1); cada bloco de lado gasta 1; pendurado gasta 2.
-- Vão máximo: painel 3, bloco 4, vidro escurecido 6.
+- Vidro preso nas duas pontas (entre paredes, ou chão e teto) aguenta qualquer tamanho.
+- Vão máximo sem isso: painel 3, bloco 4, vidro escurecido 6.
 - Peso máximo (em vidros empilhados): painel 8, bloco 16, escurecido 32. Pilar solto em cima pesa 3 por bloco.
 - Sem apoio: racha, cai e estilhaça, machucando quem estiver embaixo.
 - Impacto se espalha pelo vidro conectado conforme a força: mão, ferramenta, corrida, flecha, queda.
