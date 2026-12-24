@@ -32,6 +32,8 @@ public final class Vidro {
         return s.is(PAINEIS) ? 1.4 : 1.0;
     }
 
+    private static final int[][] DIAGONAIS = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+
     static Estrutura.Pos pos(BlockPos p) { return new Estrutura.Pos(p.getX(), p.getY(), p.getZ()); }
 
     static BlockPos blockPos(Estrutura.Pos p) { return new BlockPos(p.x(), p.y(), p.z()); }
@@ -76,6 +78,14 @@ public final class Vidro {
                     apoio = Math.min(apoio, custo);
                     faces |= 1 << indice(d);
                     if (d.getAxis().isHorizontal()) lateral = true;
+                }
+            }
+
+            for (int[] c : DIAGONAIS) {
+                BlockPos v = p.offset(c[0], 0, c[1]);
+                if (level.isLoaded(v) && !naFila.contains(v) && naFila.size() < max && ehVidro(level.getBlockState(v))) {
+                    naFila.add(v);
+                    fila.add(v);
                 }
             }
 

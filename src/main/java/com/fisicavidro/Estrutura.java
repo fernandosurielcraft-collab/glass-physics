@@ -23,7 +23,9 @@ public final class Estrutura {
     private record No(Pos pos, int custo) {}
 
     private static final int[][] DIRECOES = {
-        {0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}
+        {0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1},
+        // cantos na horizontal: paredes em diagonal também são uma peça só
+        {1, 0, 1}, {1, 0, -1}, {-1, 0, 1}, {-1, 0, -1}
     };
 
     /** Segue o vidro em linha reta nos dois sentidos e vê se as duas pontas têm apoio. */

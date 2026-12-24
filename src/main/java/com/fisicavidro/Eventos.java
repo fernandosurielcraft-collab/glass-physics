@@ -1,5 +1,6 @@
 package com.fisicavidro;
 
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -65,7 +66,7 @@ public final class Eventos {
         if (!(e.getLevel() instanceof ServerLevel level) || !Config.ATIVO.get()) return;
         BlockPos p = e.getPos();
         marcar(level, p);
-        for (Direction d : Direction.values()) marcar(level, p.relative(d));
+        for (BlockPos v : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) marcar(level, v);
         // uma parede removida pode mudar o peso de uma coluna logo abaixo
         BlockPos.MutableBlockPos abaixo = p.below().mutable();
         for (int i = 0; i < 16 && level.isLoaded(abaixo); i++, abaixo.move(Direction.DOWN)) {
@@ -226,11 +227,10 @@ public final class Eventos {
         if (!Vidro.ehVidro(s)) return;
         Vec3 v = e.getProjectile().getDeltaMovement();
         if (v.lengthSqr() <= 0.8) return; // bola de neve fraca não quebra
-        // o projétil atravessa em vez de "grudar" num bloco que acabou de sumir
-        e.setCanceled(true);
+        // o projétil bate primeiro; o vidro quebra no tick seguinte (e a flecha presa é solta)
         if (level instanceof ServerLevel servidor) {
             impacto(servidor, p, v.length() * 0.8);
-            quebrar(servidor, p);
+            mundo(servidor).estilhacos.put(p.immutable(), servidor.getGameTime() + 2);
         }
     }
 
@@ -290,13 +290,15 @@ public final class Eventos {
         vistos.add(origem.immutable());
         while (!fila.isEmpty()) {
             BlockPos atual = fila.poll();
-            for (Direction d : Direction.values()) {
-                BlockPos v = atual.relative(d);
+            for (BlockPos vizinho : BlockPos.betweenClosed(atual.offset(-1, -1, -1), atual.offset(1, 1, 1))) {
+                // faces e quinas (diagonais), sem os 8 vértices do cubo
+                if (vizinho.distManhattan(atual) > 2) continue;
+                BlockPos v = vizinho.immutable();
                 if (!vistos.add(v) || !level.isLoaded(v) || !Vidro.ehVidro(level.getBlockState(v))) continue;
                 double dist = Math.sqrt(v.distSqr(origem));
                 // miolo sempre quebra (em cima, embaixo e dos lados); em volta, só alguns cacos
                 double chance = (1.0 - dist / alcance) * 0.6;
-                if (dist <= Math.max(1.0, alcance * 0.3) || (dist <= alcance && level.random.nextDouble() < chance)) {
+                if (dist <= Math.max(1.5, alcance * 0.3) || (dist <= alcance && level.random.nextDouble() < chance)) {
                     // a rachadura corre para fora, um instante depois a cada bloco
                     m.estilhacos.putIfAbsent(v, agora + 1 + (long) dist);
                     fila.add(v); // só continua a partir do que quebrou
@@ -327,7 +329,8 @@ public final class Eventos {
     /** Flecha parada no vidro que vai sumir fica bugada no ar: troca por um item que cai. */
     private static void soltarFlechas(ServerLevel level, BlockPos p) {
         for (AbstractArrow flecha : level.getEntitiesOfClass(AbstractArrow.class, new AABB(p).inflate(0.3))) {
-            if (flecha instanceof ThrownTrident || flecha.getDeltaMovement().lengthSqr() > 0.01) continue;
+            if (flecha instanceof ThrownTrident
+                    || !flecha.saveWithoutId(new CompoundTag()).getBoolean("inGround")) continue;
             if (flecha.pickup == AbstractArrow.Pickup.ALLOWED) {
                 level.addFreshEntity(new ItemEntity(level, flecha.getX(), flecha.getY(), flecha.getZ(),
                         new ItemStack(Items.ARROW)));
